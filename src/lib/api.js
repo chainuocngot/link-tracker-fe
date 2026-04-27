@@ -39,6 +39,17 @@ export async function deleteLink(linkId) {
   return readJsonOrThrow(response)
 }
 
+export async function updateLink(linkId, payload) {
+  const response = await fetch(`${API_BASE}/api/links/${linkId}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  })
+  return readJsonOrThrow(response)
+}
+
 export async function fetchWhitelistIps() {
   const response = await fetch(`${API_BASE}/api/whitelist-ips`)
   return readJsonOrThrow(response)

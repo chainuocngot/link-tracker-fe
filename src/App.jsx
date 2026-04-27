@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Link2,
   MousePointerClick,
+  Pencil,
   Plus,
   Shield,
   Trash2,
@@ -20,7 +21,18 @@ import {
   fetchLinkEvents,
   fetchLinks,
   fetchWhitelistIps,
+  updateLink,
 } from "./lib/api"
+
+function slugify(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64)
+}
 
 function createInitialForm() {
   const today = new Intl.DateTimeFormat("vi-VN", {
@@ -28,11 +40,12 @@ function createInitialForm() {
     month: "2-digit",
     year: "numeric",
   }).format(new Date())
+  const defaultName = `Nhật ký ngày ${today}`
 
   return {
-    name: `Nhật ký ngày ${today}`,
+    name: defaultName,
     targetUrl: "",
-    slug: "",
+    slug: slugify(defaultName),
   }
 }
 
@@ -57,6 +70,14 @@ function App() {
   const [selectedLink, setSelectedLink] = useState(null)
   const [confirmDeleteLink, setConfirmDeleteLink] = useState(null)
   const [deletingLink, setDeletingLink] = useState(false)
+  const [editingLink, setEditingLink] = useState(null)
+  const [editForm, setEditForm] = useState({
+    name: "",
+    targetUrl: "",
+    slug: "",
+  })
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [isSlugTouched, setIsSlugTouched] = useState(false)
   const [whitelistIps, setWhitelistIps] = useState([])
   const [whitelistLoading, setWhitelistLoading] = useState(true)
   const [ipForm, setIpForm] = useState({ ipAddress: "", note: "" })
@@ -130,6 +151,7 @@ function App() {
       }
       const created = await createLink(payload)
       setForm(createInitialForm())
+      setIsSlugTouched(false)
       setLinks((current) => [created, ...current])
       setSelectedLink(created)
       toast.success("Wrapped link created successfully")
@@ -207,6 +229,45 @@ function App() {
     }
   }
 
+  function openEditLinkModal(link) {
+    setEditingLink(link)
+    setEditForm({
+      name: link.name,
+      targetUrl: link.targetUrl,
+      slug: link.slug,
+    })
+  }
+
+  async function handleUpdateLink(event) {
+    event.preventDefault()
+    if (!editingLink) {
+      return
+    }
+
+    setSavingEdit(true)
+    try {
+      const payload = {
+        name: editForm.name.trim(),
+        targetUrl: editForm.targetUrl.trim(),
+        slug: editForm.slug.trim() || undefined,
+      }
+
+      const updated = await updateLink(editingLink.id, payload)
+      setLinks((current) =>
+        current.map((item) => (item.id === editingLink.id ? updated : item)),
+      )
+      setSelectedLink((current) =>
+        current?.id === editingLink.id ? updated : current,
+      )
+      setEditingLink(null)
+      toast.success("Link updated successfully")
+    } catch (error) {
+      toast.error(error.message)
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
   return (
     <main className="min-h-screen bg-page px-4 py-8 sm:px-6 lg:px-12">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
@@ -273,12 +334,14 @@ function App() {
                 <input
                   id="name"
                   value={form.name}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    const nextName = event.target.value
                     setForm((current) => ({
                       ...current,
-                      name: event.target.value,
+                      name: nextName,
+                      slug: isSlugTouched ? current.slug : slugify(nextName),
                     }))
-                  }
+                  }}
                   placeholder="Landing page campaign A"
                   className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none transition focus:border-primary"
                   required
@@ -310,12 +373,14 @@ function App() {
                 <input
                   id="slug"
                   value={form.slug}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    const nextSlug = event.target.value
+                    setIsSlugTouched(nextSlug.trim().length > 0)
                     setForm((current) => ({
                       ...current,
-                      slug: event.target.value,
+                      slug: nextSlug,
                     }))
-                  }
+                  }}
                   placeholder="campaign-q2"
                   className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none transition focus:border-primary"
                 />
@@ -396,110 +461,210 @@ function App() {
                 Loading wrapped links...
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-border/70">
-                <table className="min-w-full text-sm">
-                  <thead className="bg-muted/50">
-                    <tr>
-                      <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                        Name
-                      </th>
-                      <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                        Wrapped URL
-                      </th>
-                      <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                        Clicks
-                      </th>
-                      <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                        Last Clicked
-                      </th>
-                      <th className="px-4 py-3 text-right font-medium text-muted-foreground">
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {links.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={5}
-                          className="px-4 py-6 text-center text-muted-foreground"
-                        >
-                          No wrapped links yet.
-                        </td>
-                      </tr>
-                    )}
-                    {links.map((link) => (
-                      <tr
-                        key={link.id}
-                        onClick={() => setSelectedLink(link)}
-                        className={`cursor-pointer border-t border-border/70 transition hover:bg-muted/40 ${
-                          selectedLink?.id === link.id
-                            ? "bg-muted/80"
-                            : "bg-background/40"
-                        }`}
-                      >
-                        <td className="px-4 py-3 align-middle">
-                          <div className="flex items-center gap-2">
-                            <Link2 className="h-4 w-4 text-primary" />
-                            <span className="font-medium">{link.name}</span>
-                          </div>
-                        </td>
-                        <td className="max-w-[280px] truncate px-4 py-3 text-xs sm:text-sm">
-                          {link.wrappedUrl}
-                        </td>
-                        <td className="px-4 py-3 align-middle">
-                          <div className="flex items-center gap-2 text-sm">
+              <>
+                <div className="space-y-3 md:hidden">
+                  {links.length === 0 && (
+                    <div className="rounded-lg border border-border/70 bg-background/40 px-4 py-6 text-center text-sm text-muted-foreground">
+                      No wrapped links yet.
+                    </div>
+                  )}
+                  {links.map((link) => (
+                    <article
+                      key={link.id}
+                      onClick={() => setSelectedLink(link)}
+                      className={`rounded-lg border border-border/70 bg-background/40 p-4 ${
+                        selectedLink?.id === link.id
+                          ? "ring-2 ring-primary/40"
+                          : ""
+                      }`}
+                    >
+                      <div className="space-y-2 text-sm">
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="text-muted-foreground">Name</span>
+                          <span className="text-right font-medium text-foreground">
+                            {link.name}
+                          </span>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="text-muted-foreground">Clicks</span>
+                          <span className="inline-flex items-center gap-1 font-medium text-foreground">
                             <MousePointerClick className="h-4 w-4 text-primary" />
                             {link.clickCount}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          {formatDate(link.lastClickedAt)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background transition hover:bg-accent"
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                handleCopy(link.wrappedUrl)
-                              }}
-                            >
-                              <Copy className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-secondary/80 text-secondary-foreground transition hover:bg-secondary"
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                window.open(
-                                  link.wrappedUrl,
-                                  "_blank",
-                                  "noopener,noreferrer",
-                                )
-                              }}
-                            >
-                              <ExternalLink className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-300 bg-red-50 text-red-700 transition hover:bg-red-100"
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                setConfirmDeleteLink(link)
-                              }}
-                              title="Delete link"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </td>
+                          </span>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="text-muted-foreground">
+                            Last Clicked
+                          </span>
+                          <span className="text-right font-medium text-foreground">
+                            {formatDate(link.lastClickedAt)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex justify-end gap-2 border-t border-border/70 pt-3">
+                        <button
+                          type="button"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background transition hover:bg-accent"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            handleCopy(link.wrappedUrl)
+                          }}
+                        >
+                          <Copy className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-secondary/80 text-secondary-foreground transition hover:bg-secondary"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            window.open(
+                              link.wrappedUrl,
+                              "_blank",
+                              "noopener,noreferrer",
+                            )
+                          }}
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-blue-300 bg-blue-50 text-blue-700 transition hover:bg-blue-100"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            openEditLinkModal(link)
+                          }}
+                          title="Edit link"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-300 bg-red-50 text-red-700 transition hover:bg-red-100"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            setConfirmDeleteLink(link)
+                          }}
+                          title="Delete link"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                <div className="hidden overflow-x-auto rounded-lg border border-border/70 md:block">
+                  <table className="min-w-full text-sm">
+                    <thead className="bg-muted/50">
+                      <tr>
+                        <th className="px-4 py-3 text-left font-medium text-muted-foreground">
+                          Name
+                        </th>
+                        <th className="px-4 py-3 text-left font-medium text-muted-foreground">
+                          Clicks
+                        </th>
+                        <th className="px-4 py-3 text-left font-medium text-muted-foreground">
+                          Last Clicked
+                        </th>
+                        <th className="px-4 py-3 text-right font-medium text-muted-foreground">
+                          Actions
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {links.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan={4}
+                            className="px-4 py-6 text-center text-muted-foreground"
+                          >
+                            No wrapped links yet.
+                          </td>
+                        </tr>
+                      )}
+                      {links.map((link) => (
+                        <tr
+                          key={link.id}
+                          onClick={() => setSelectedLink(link)}
+                          className={`cursor-pointer border-t border-border/70 transition hover:bg-muted/40 ${
+                            selectedLink?.id === link.id
+                              ? "bg-muted/80"
+                              : "bg-background/40"
+                          }`}
+                        >
+                          <td className="px-4 py-3 align-middle">
+                            <div className="flex items-center gap-2">
+                              <Link2 className="h-4 w-4 text-primary" />
+                              <span className="font-medium truncate">
+                                {link.name}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 align-middle">
+                            <div className="flex items-center gap-2 text-sm">
+                              <MousePointerClick className="h-4 w-4 text-primary" />
+                              {link.clickCount}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            {formatDate(link.lastClickedAt)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background transition hover:bg-accent"
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  handleCopy(link.wrappedUrl)
+                                }}
+                              >
+                                <Copy className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-secondary/80 text-secondary-foreground transition hover:bg-secondary"
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  window.open(
+                                    link.wrappedUrl,
+                                    "_blank",
+                                    "noopener,noreferrer",
+                                  )
+                                }}
+                              >
+                                <ExternalLink className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-blue-300 bg-blue-50 text-blue-700 transition hover:bg-blue-100"
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  openEditLinkModal(link)
+                                }}
+                                title="Edit link"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-300 bg-red-50 text-red-700 transition hover:bg-red-100"
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  setConfirmDeleteLink(link)
+                                }}
+                                title="Delete link"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
 
@@ -573,61 +738,105 @@ function App() {
                 Loading whitelist IPs...
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-border/70">
-                <table className="min-w-full text-sm">
-                  <thead className="bg-muted/50">
-                    <tr>
-                      <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                        IP Address
-                      </th>
-                      <th className="px-4 py-3 text-left font-medium text-muted-foreground">
-                        Note
-                      </th>
-                      <th className="px-4 py-3 text-right font-medium text-muted-foreground">
-                        Action
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {whitelistIps.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={3}
-                          className="px-4 py-6 text-center text-muted-foreground"
+              <>
+                <div className="space-y-3 md:hidden">
+                  {whitelistIps.length === 0 && (
+                    <div className="rounded-lg border border-border/70 bg-background/40 px-4 py-6 text-center text-sm text-muted-foreground">
+                      No whitelisted IP yet.
+                    </div>
+                  )}
+                  {whitelistIps.map((item) => (
+                    <article
+                      key={item.id}
+                      className="rounded-lg border border-border/70 bg-background/40 p-4"
+                    >
+                      <div className="space-y-2 text-sm">
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="text-muted-foreground">
+                            IP Address
+                          </span>
+                          <span className="text-right font-medium text-foreground">
+                            {item.ipAddress}
+                          </span>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="text-muted-foreground">Note</span>
+                          <span className="text-right font-medium text-foreground">
+                            {item.note || "-"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex justify-end border-t border-border/70 pt-3">
+                        <button
+                          type="button"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background transition hover:bg-accent disabled:opacity-60"
+                          disabled={deletingWhitelistIpId === item.id}
+                          onClick={() => handleDeleteWhitelistIp(item.id)}
+                          title="Delete whitelisted IP"
                         >
-                          No whitelisted IP yet.
-                        </td>
+                          <Eraser className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                <div className="hidden overflow-x-auto rounded-lg border border-border/70 md:block">
+                  <table className="min-w-full text-sm">
+                    <thead className="bg-muted/50">
+                      <tr>
+                        <th className="px-4 py-3 text-left font-medium text-muted-foreground">
+                          IP Address
+                        </th>
+                        <th className="px-4 py-3 text-left font-medium text-muted-foreground">
+                          Note
+                        </th>
+                        <th className="px-4 py-3 text-right font-medium text-muted-foreground">
+                          Action
+                        </th>
                       </tr>
-                    )}
-                    {whitelistIps.map((item) => (
-                      <tr
-                        key={item.id}
-                        className="border-t border-border/70 bg-background/40"
-                      >
-                        <td className="px-4 py-3 font-medium">
-                          {item.ipAddress}
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">
-                          {item.note || "-"}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background transition hover:bg-accent disabled:opacity-60"
-                              disabled={deletingWhitelistIpId === item.id}
-                              onClick={() => handleDeleteWhitelistIp(item.id)}
-                              title="Delete whitelisted IP"
-                            >
-                              <Eraser className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {whitelistIps.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan={3}
+                            className="px-4 py-6 text-center text-muted-foreground"
+                          >
+                            No whitelisted IP yet.
+                          </td>
+                        </tr>
+                      )}
+                      {whitelistIps.map((item) => (
+                        <tr
+                          key={item.id}
+                          className="border-t border-border/70 bg-background/40"
+                        >
+                          <td className="px-4 py-3 font-medium">
+                            {item.ipAddress}
+                          </td>
+                          <td className="px-4 py-3 text-muted-foreground">
+                            {item.note || "-"}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background transition hover:bg-accent disabled:opacity-60"
+                                disabled={deletingWhitelistIpId === item.id}
+                                onClick={() => handleDeleteWhitelistIp(item.id)}
+                                title="Delete whitelisted IP"
+                              >
+                                <Eraser className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
         </section>
@@ -665,6 +874,94 @@ function App() {
                 {deletingLink ? "Deleting..." : "Delete Link"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {editingLink && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+          <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-xl">
+            <h3 className="text-lg font-semibold text-foreground">
+              Edit wrapped link
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Update link information below and save your changes.
+            </p>
+
+            <form className="mt-4 grid gap-3" onSubmit={handleUpdateLink}>
+              <div className="grid gap-2">
+                <label htmlFor="editName" className="text-sm font-medium">
+                  Link Name
+                </label>
+                <input
+                  id="editName"
+                  value={editForm.name}
+                  onChange={(event) =>
+                    setEditForm((current) => ({
+                      ...current,
+                      name: event.target.value,
+                    }))
+                  }
+                  className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none transition focus:border-primary"
+                  required
+                />
+              </div>
+
+              <div className="grid gap-2">
+                <label htmlFor="editTargetUrl" className="text-sm font-medium">
+                  Destination URL
+                </label>
+                <input
+                  id="editTargetUrl"
+                  type="url"
+                  value={editForm.targetUrl}
+                  onChange={(event) =>
+                    setEditForm((current) => ({
+                      ...current,
+                      targetUrl: event.target.value,
+                    }))
+                  }
+                  className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none transition focus:border-primary"
+                  required
+                />
+              </div>
+
+              <div className="grid gap-2">
+                <label htmlFor="editSlug" className="text-sm font-medium">
+                  Custom Slug
+                </label>
+                <input
+                  id="editSlug"
+                  value={editForm.slug}
+                  onChange={(event) =>
+                    setEditForm((current) => ({
+                      ...current,
+                      slug: event.target.value,
+                    }))
+                  }
+                  className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none transition focus:border-primary"
+                  required
+                />
+              </div>
+
+              <div className="mt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  className="inline-flex h-10 items-center justify-center rounded-md border border-border px-4 text-sm font-medium transition hover:bg-accent"
+                  onClick={() => setEditingLink(null)}
+                  disabled={savingEdit}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
+                  disabled={savingEdit}
+                >
+                  {savingEdit ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
