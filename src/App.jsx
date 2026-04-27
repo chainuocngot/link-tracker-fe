@@ -3,13 +3,24 @@ import { useEffect, useMemo, useState } from "react"
 import {
   Bell,
   Copy,
+  Eraser,
   ExternalLink,
   Link2,
   MousePointerClick,
   Plus,
+  Shield,
+  Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
-import { createLink, fetchLinkEvents, fetchLinks } from "./lib/api"
+import {
+  createLink,
+  createWhitelistIp,
+  deleteLink,
+  deleteWhitelistIp,
+  fetchLinkEvents,
+  fetchLinks,
+  fetchWhitelistIps,
+} from "./lib/api"
 
 function createInitialForm() {
   const today = new Intl.DateTimeFormat("vi-VN", {
@@ -44,6 +55,13 @@ function App() {
   const [eventsLoading, setEventsLoading] = useState(false)
   const [events, setEvents] = useState([])
   const [selectedLink, setSelectedLink] = useState(null)
+  const [confirmDeleteLink, setConfirmDeleteLink] = useState(null)
+  const [deletingLink, setDeletingLink] = useState(false)
+  const [whitelistIps, setWhitelistIps] = useState([])
+  const [whitelistLoading, setWhitelistLoading] = useState(true)
+  const [ipForm, setIpForm] = useState({ ipAddress: "", note: "" })
+  const [savingWhitelistIp, setSavingWhitelistIp] = useState(false)
+  const [deletingWhitelistIpId, setDeletingWhitelistIpId] = useState("")
 
   const totalClicks = useMemo(
     () => links.reduce((sum, link) => sum + (link.clickCount || 0), 0),
@@ -77,8 +95,21 @@ function App() {
     }
   }
 
+  async function loadWhitelistIps() {
+    setWhitelistLoading(true)
+    try {
+      const data = await fetchWhitelistIps()
+      setWhitelistIps(data)
+    } catch (error) {
+      toast.error(error.message)
+    } finally {
+      setWhitelistLoading(false)
+    }
+  }
+
   useEffect(() => {
     loadLinks()
+    loadWhitelistIps()
   }, [])
 
   useEffect(() => {
@@ -115,6 +146,64 @@ function App() {
       toast.success("Link copied to clipboard")
     } catch {
       toast.error("Could not copy this link in your browser")
+    }
+  }
+
+  async function handleDeleteLink() {
+    if (!confirmDeleteLink) {
+      return
+    }
+
+    setDeletingLink(true)
+    try {
+      await deleteLink(confirmDeleteLink.id)
+      const remainingLinks = links.filter(
+        (item) => item.id !== confirmDeleteLink.id,
+      )
+      setLinks(remainingLinks)
+      setEvents([])
+      if (selectedLink?.id === confirmDeleteLink.id) {
+        setSelectedLink(remainingLinks[0] || null)
+      }
+      setConfirmDeleteLink(null)
+      toast.success("Link deleted successfully")
+    } catch (error) {
+      toast.error(error.message)
+    } finally {
+      setDeletingLink(false)
+    }
+  }
+
+  async function handleCreateWhitelistIp(event) {
+    event.preventDefault()
+    setSavingWhitelistIp(true)
+
+    try {
+      const payload = {
+        ipAddress: ipForm.ipAddress.trim(),
+        note: ipForm.note.trim(),
+      }
+      const created = await createWhitelistIp(payload)
+      setWhitelistIps((current) => [created, ...current])
+      setIpForm({ ipAddress: "", note: "" })
+      toast.success("IP added to whitelist")
+    } catch (error) {
+      toast.error(error.message)
+    } finally {
+      setSavingWhitelistIp(false)
+    }
+  }
+
+  async function handleDeleteWhitelistIp(id) {
+    setDeletingWhitelistIpId(id)
+    try {
+      await deleteWhitelistIp(id)
+      setWhitelistIps((current) => current.filter((item) => item.id !== id))
+      toast.success("Whitelist IP deleted")
+    } catch (error) {
+      toast.error(error.message)
+    } finally {
+      setDeletingWhitelistIpId("")
     }
   }
 
@@ -291,7 +380,7 @@ function App() {
           </section>
         </section>
 
-        <section>
+        <section className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
           <section className="rounded-2xl border border-border/60 bg-card/80 p-6 backdrop-blur">
             <div className="mb-4">
               <h2 className="font-display text-xl font-semibold text-foreground">
@@ -393,6 +482,145 @@ function App() {
                             >
                               <ExternalLink className="h-4 w-4" />
                             </button>
+                            <button
+                              type="button"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-300 bg-red-50 text-red-700 transition hover:bg-red-100"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                setConfirmDeleteLink(link)
+                              }}
+                              title="Delete link"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-border/60 bg-card/80 p-6 backdrop-blur">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-foreground">
+                  IP Whitelist
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Whitelisted IP addresses are excluded from tracking and click
+                  counters.
+                </p>
+              </div>
+              <Shield className="mt-1 h-5 w-5 text-primary" />
+            </div>
+
+            <form
+              className="mb-4 grid gap-3"
+              onSubmit={handleCreateWhitelistIp}
+            >
+              <div className="grid gap-2">
+                <label htmlFor="ipAddress" className="text-sm font-medium">
+                  IP Address
+                </label>
+                <input
+                  id="ipAddress"
+                  value={ipForm.ipAddress}
+                  onChange={(event) =>
+                    setIpForm((current) => ({
+                      ...current,
+                      ipAddress: event.target.value,
+                    }))
+                  }
+                  placeholder="192.168.1.10 or 2001:db8::1"
+                  className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none transition focus:border-primary"
+                  required
+                />
+              </div>
+
+              <div className="grid gap-2">
+                <label htmlFor="ipNote" className="text-sm font-medium">
+                  Note (optional)
+                </label>
+                <input
+                  id="ipNote"
+                  value={ipForm.note}
+                  onChange={(event) =>
+                    setIpForm((current) => ({
+                      ...current,
+                      note: event.target.value,
+                    }))
+                  }
+                  placeholder="Office IP, QA machine, internal monitor"
+                  className="h-10 rounded-md border border-input bg-background px-3 text-sm outline-none transition focus:border-primary"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingWhitelistIp}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
+              >
+                <Plus className="h-4 w-4" />
+                {savingWhitelistIp ? "Adding..." : "Add IP to Whitelist"}
+              </button>
+            </form>
+
+            {whitelistLoading ? (
+              <p className="text-sm text-muted-foreground">
+                Loading whitelist IPs...
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-border/70">
+                <table className="min-w-full text-sm">
+                  <thead className="bg-muted/50">
+                    <tr>
+                      <th className="px-4 py-3 text-left font-medium text-muted-foreground">
+                        IP Address
+                      </th>
+                      <th className="px-4 py-3 text-left font-medium text-muted-foreground">
+                        Note
+                      </th>
+                      <th className="px-4 py-3 text-right font-medium text-muted-foreground">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {whitelistIps.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={3}
+                          className="px-4 py-6 text-center text-muted-foreground"
+                        >
+                          No whitelisted IP yet.
+                        </td>
+                      </tr>
+                    )}
+                    {whitelistIps.map((item) => (
+                      <tr
+                        key={item.id}
+                        className="border-t border-border/70 bg-background/40"
+                      >
+                        <td className="px-4 py-3 font-medium">
+                          {item.ipAddress}
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">
+                          {item.note || "-"}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background transition hover:bg-accent disabled:opacity-60"
+                              disabled={deletingWhitelistIpId === item.id}
+                              onClick={() => handleDeleteWhitelistIp(item.id)}
+                              title="Delete whitelisted IP"
+                            >
+                              <Eraser className="h-4 w-4" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -404,6 +632,42 @@ function App() {
           </section>
         </section>
       </div>
+
+      {confirmDeleteLink && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl">
+            <h3 className="text-lg font-semibold text-foreground">
+              Delete wrapped link?
+            </h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              This action cannot be undone. The link{" "}
+              <span className="font-medium text-foreground">
+                {confirmDeleteLink.name}
+              </span>{" "}
+              and all related click events will be permanently removed.
+            </p>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                className="inline-flex h-10 items-center justify-center rounded-md border border-border px-4 text-sm font-medium transition hover:bg-accent"
+                onClick={() => setConfirmDeleteLink(null)}
+                disabled={deletingLink}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-10 items-center justify-center rounded-md bg-red-600 px-4 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-60"
+                onClick={handleDeleteLink}
+                disabled={deletingLink}
+              >
+                {deletingLink ? "Deleting..." : "Delete Link"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

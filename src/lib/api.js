@@ -31,3 +31,33 @@ export async function fetchLinkEvents(linkId, limit = 30) {
   )
   return readJsonOrThrow(response)
 }
+
+export async function deleteLink(linkId) {
+  const response = await fetch(`${API_BASE}/api/links/${linkId}`, {
+    method: "DELETE",
+  })
+  return readJsonOrThrow(response)
+}
+
+export async function fetchWhitelistIps() {
+  const response = await fetch(`${API_BASE}/api/whitelist-ips`)
+  return readJsonOrThrow(response)
+}
+
+export async function createWhitelistIp(payload) {
+  const response = await fetch(`${API_BASE}/api/whitelist-ips`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  })
+  return readJsonOrThrow(response)
+}
+
+export async function deleteWhitelistIp(id) {
+  const response = await fetch(`${API_BASE}/api/whitelist-ips/${id}`, {
+    method: "DELETE",
+  })
+  return readJsonOrThrow(response)
+}
