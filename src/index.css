@@ -1,0 +1,90 @@
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 44 43% 97%;
+    --foreground: 206 37% 12%;
+    --card: 50 40% 99%;
+    --card-foreground: 206 37% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 206 37% 12%;
+    --primary: 14 88% 56%;
+    --primary-foreground: 39 100% 98%;
+    --secondary: 183 42% 88%;
+    --secondary-foreground: 198 44% 20%;
+    --muted: 48 27% 92%;
+    --muted-foreground: 211 16% 39%;
+    --accent: 173 38% 91%;
+    --accent-foreground: 198 44% 20%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 39 24% 82%;
+    --input: 39 24% 82%;
+    --ring: 14 88% 56%;
+    --radius: 0.8rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: "Space Grotesk", sans-serif;
+    background-image:
+      radial-gradient(
+        circle at 15% 20%,
+        rgba(255, 141, 76, 0.27),
+        transparent 38%
+      ),
+      radial-gradient(
+        circle at 88% 12%,
+        rgba(123, 217, 224, 0.24),
+        transparent 28%
+      ),
+      linear-gradient(145deg, #f9f6ef 0%, #fbfaf4 35%, #eff7f7 100%);
+    min-height: 100svh;
+  }
+
+  code {
+    font-family: "IBM Plex Mono", monospace;
+  }
+}
+
+@layer utilities {
+  .bg-page {
+    background: transparent;
+  }
+
+  .font-display {
+    font-family: "Space Grotesk", sans-serif;
+  }
+
+  .animate-in {
+    animation: rise-in 0.5s ease-out both;
+  }
+
+  .animate-in-delayed {
+    animation: rise-in 0.65s ease-out both;
+  }
+
+  .animate-in-delayed-2 {
+    animation: rise-in 0.8s ease-out both;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
